@@ -130,45 +130,29 @@ for b in range(nbars):
     t0 = b * BAR; sec = section(t0 + 0.1)
     root, voicing = CHORDS[b % 4]; walk = WALK[b % 4]
     phrase_bar = b % 4
-    # --- melody
-    for (bt, m, d) in (MOTIF if sec != "end" else MOTIF[:12] + ENDING):
+    # --- melody: never over the voice. Only on the end card (no speech), plus a
+    #     very sparse, quiet music box in the night scene for atmosphere.
+    for (bt, m, d) in (MOTIF[:12] + ENDING):
         if int(bt // 4) != phrase_bar: continue
         tt = t0 + swung(bt % 4)
-        if sec == "hook":
-            add(L, felt_piano(mtof(m), 2.0, 0.55), tt, 0.20, -0.1)
-        elif sec in ("problem", "empty"):
-            if sec == "empty" and bt % 2: continue
-            add(L, felt_piano(mtof(m), 1.8, 0.6), tt, 0.18, -0.1)
-        elif sec == "night":
-            add(L, music_box(mtof(m + 12), 1.6, 0.6), tt, 0.16, 0.2)
-        else:
-            add(L, marimba(mtof(m), 1.1, 0.9), tt, 0.22, 0.15)
-            if sec in ("full", "end"): add(L, felt_piano(mtof(m - 12), 1.4, 0.5), tt, 0.07, -0.2)
-    # --- comping chords (piano, swung "Charleston" rhythm)
-    if sec not in ("hook", "night"):
-        for bt in ((0, 1.5) if sec != "empty" else (0,)):
-            tt = t0 + swung(bt)
-            for k, m in enumerate(voicing):
-                add(L, felt_piano(mtof(m - 12 + 12 * (sec == "empty")), 1.6, 0.45), tt + k * 0.008, 0.06, -0.35)
-    elif sec == "hook":
-        for k, m in enumerate(voicing): add(L, felt_piano(mtof(m - 12), 2.4, 0.4), t0 + k * 0.012, 0.05, -0.3)
-    else:  # night pad: soft held piano
-        for k, m in enumerate(voicing[:3]): add(L, felt_piano(mtof(m - 12), 2.6, 0.35), t0 + k * 0.03, 0.05, -0.2)
-    # --- bass
-    if sec in ("problem", "door", "full", "end"):
-        for k in range(4): add(L, upright_bass(mtof(walk[k]), 0.62, 0.9), t0 + k * BEAT, 0.42)
-    elif sec in ("empty", "night"):
-        add(L, upright_bass(mtof(root), 1.9, 0.8), t0, 0.40)
-    # --- rhythm section
-    if sec in ("problem", "door"):
-        for k in (1, 3): add(L, snap(), t0 + k * BEAT, 0.22, 0.4)
-    if sec in ("door", "full", "end"):
-        for k in range(4):
-            add(L, brush_sweep(BEAT * 0.95), t0 + k * BEAT, 0.5, -0.3)
-            add(L, brush_tap(1.0 if k % 2 else 0.6), t0 + k * BEAT + (BEAT * SWING if k % 2 else 0), 0.25, 0.3)
+        if sec == "end":
+            add(L, felt_piano(mtof(m), 2.0, 0.55), tt, 0.16, 0.0)
+        elif sec == "night" and bt == int(bt) and int(bt) % 2 == 0:
+            add(L, music_box(mtof(m + 12), 1.6, 0.5), tt, 0.06, 0.2)
+    # --- soft sustained chord, one per bar (two in the upbeat sections)
+    for k, m in enumerate(voicing):
+        add(L, felt_piano(mtof(m - 12), 2.6, 0.35), t0 + k * 0.015, 0.05, -0.15)
     if sec in ("full", "end"):
-        for k in (0, 2): add(L, soft_kick(), t0 + k * BEAT, 0.30)
-        for k in (1, 3): add(L, snap(), t0 + k * BEAT, 0.20, 0.45)
+        for k, m in enumerate(voicing):
+            add(L, felt_piano(mtof(m - 12), 1.8, 0.3), t0 + 2 * BEAT + k * 0.015, 0.03, 0.15)
+    # --- gentle bass: root on beat 1 (and 3 in upbeat sections)
+    if sec != "hook":
+        add(L, upright_bass(mtof(root), 1.8, 0.7), t0, 0.26)
+        if sec in ("full", "end"):
+            add(L, upright_bass(mtof(walk[2]), 1.2, 0.6), t0 + 2 * BEAT, 0.20)
+    # --- only a whisper of brushes in the upbeat sections, no drums or snaps
+    if sec in ("full",):
+        for k in (1, 3): add(L, brush_tap(0.7), t0 + k * BEAT, 0.06, 0.3)
 
 # "Still empty." -> the band drops out for a beat right on the word
 we = [w for w in R.WORDS if w["chunk"] == 8]
@@ -178,7 +162,7 @@ if we:
 # four reveals: rising music-box notes
 ws = [w for w in R.WORDS if w["chunk"] == 13]
 for i, k in enumerate([1, 3, 5, 9]):
-    add(L, music_box(mtof([72, 76, 79, 84][i]), 1.4, 0.8), ws[min(k, len(ws) - 1)]["s"] - 0.03, 0.18, [-0.4, -0.1, 0.1, 0.4][i])
+    add(L, music_box(mtof([72, 76, 79, 84][i]), 1.4, 0.6), ws[min(k, len(ws) - 1)]["s"] - 0.03, 0.08, [-0.4, -0.1, 0.1, 0.4][i])
 # final chord ring
 add(L, felt_piano(mtof(53), 4, 0.6), S[11] + 0.15, 0.25)
 for k, m in enumerate([57, 60, 64, 69, 72]): add(L, felt_piano(mtof(m), 4, 0.6), S[11] + 0.15 + k * 0.03, 0.12)
@@ -192,13 +176,12 @@ def room_ir(sec=1.4):
     return ir / np.abs(ir).sum(0).max() * 6
 ir = room_ir()
 wet = np.stack([fftconvolve(L[:, c], ir[:, c])[:N] for c in range(2)], 1)
-mus = L * 0.8 + wet * 0.35
+mus = L * 0.85 + wet * 0.25
 t = np.arange(N) / SR
 wow = t + 0.0009 * np.sin(2 * np.pi * 0.55 * t) + 0.00025 * np.sin(2 * np.pi * 6.3 * t)
 mus = np.stack([np.interp(wow, t, mus[:, c]) for c in range(2)], 1)
 mus = np.tanh(mus * 1.6) / np.tanh(1.6)
 mus = np.stack([lp(hp(mus[:, c], 45), 12000) for c in range(2)], 1)
-mus += rng.normal(0, 1, (N, 2)) * 0.0012  # faint tape hiss
 mus *= np.where(t < S[3], 0.6, 1.0)[:, None]
 mus *= np.clip((T - 0.3 - t) / 2.2, 0, 1)[:, None]
 
@@ -228,16 +211,12 @@ def bubble():
     n = int(0.11 * SR); tt = np.arange(n) / SR
     return np.sin(2 * np.pi * (520 + 1100 * tt / 0.11) * tt) * np.exp(-tt * 32) * 0.4
 
-add(SFX, scribble(0.75), S[2] + 0.35, 0.6, 0.2)            # red crayon circle
-add(SFX, scribble(1.1), S[4] + 0.2, 0.5, 0.2)              # door being drawn
-add(SFX, shop_bell(), S[4] + 1.6, 0.55, 0.25)              # door opens
-add(SFX, wood_knock() * 0.6, S[6] + 0.35, 0.6, -0.4)       # signpost thunks into the ground
-for j in range(4): add(SFX, paper_flick(), S[7] + 0.9 + j * 0.45, 0.5, [-0.6, -0.3, 0.3, 0.6][j])
-for k in range(3): add(SFX, wood_knock(), S[8] + 0.6 + k * 0.3, 0.8, 0.3)
-for k in range(2): add(SFX, wood_knock(), S[8] + 1.5 + k * 0.3, 0.7, 0.3)
-add(SFX, bubble(), S[8] + 2.45, 0.6); add(SFX, bubble(), S[8] + 3.2, 0.6); add(SFX, bubble(), S[8] + 4.35, 0.5)
-for i, k in enumerate([1, 3, 5, 9]): add(SFX, scribble(0.5), ws[min(k, len(ws) - 1)]["s"] - 0.1, 0.35, [-0.4, 0.4, -0.4, 0.4][i])
-add(SFX, shop_bell(), S[11] + 0.1, 0.45, 0.0)
+# only four story moments, kept soft
+add(SFX, shop_bell(), S[4] + 1.6, 0.30, 0.2)               # door opens
+for k in range(3): add(SFX, wood_knock(), S[8] + 0.6 + k * 0.3, 0.45, 0.3)
+for k in range(2): add(SFX, wood_knock(), S[8] + 1.5 + k * 0.3, 0.38, 0.3)
+add(SFX, bubble(), S[8] + 2.45, 0.30); add(SFX, bubble(), S[8] + 3.2, 0.30)
+add(SFX, shop_bell(), S[11] + 0.1, 0.28, 0.0)              # end card
 
 def wr(name, x):
     x = x / (np.max(np.abs(x)) + 1e-9) * 0.8
@@ -253,8 +232,8 @@ off = int(R.TL.get("vo_offset", 0.0) * 1000)
 fc = (f"[1:a]adelay={off}|{off},aformat=channel_layouts=stereo,highpass=f=70,"
       "equalizer=f=3000:t=q:w=1.2:g=1.5,acompressor=threshold=-20dB:ratio=2.5:attack=10:release=150[vo];"
       "[vo]asplit=2[vo1][vo2];"
-      "[2:a]volume=0.62[m];[m][vo2]sidechaincompress=threshold=0.035:ratio=6:attack=40:release=380[md];"
-      "[3:a]volume=0.55[sx];"
+      "[2:a]volume=0.34,lowpass=f=7000,equalizer=f=2500:t=q:w=1.4:g=-5[m];[m][vo2]sidechaincompress=threshold=0.02:ratio=10:attack=25:release=520[md];"
+      "[3:a]volume=0.4[sx];"
       "[vo1][md][sx]amix=inputs=3:normalize=0:duration=longest,alimiter=limit=0.95[mix]")
 tmp = os.path.join(HERE, "out", "mix.wav")
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", vid, "-i", vo, "-i", os.path.join(HERE, "out", "music.wav"), "-i", os.path.join(HERE, "out", "sfx.wav"),
@@ -262,7 +241,7 @@ subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", vid, "-i", vo, "-i", os.pat
 r = subprocess.run(["ffmpeg", "-hide_banner", "-i", tmp, "-af", "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"], capture_output=True, text=True).stderr
 js = json.loads(r[r.rindex("{"):r.rindex("}") + 1])
 ln = (f"loudnorm=I=-14:TP=-1.5:LRA=11:measured_I={js['input_i']}:measured_TP={js['input_tp']}:measured_LRA={js['input_lra']}:"
-      f"measured_thresh={js['input_thresh']}:offset={js['target_offset']}:linear=true,alimiter=limit=0.84")
+      f"measured_thresh={js['input_thresh']}:offset={js['target_offset']}:linear=true,alimiter=limit=0.80:level=false")
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", vid, "-i", tmp, "-af", ln, "-map", "0:v", "-map", "1:a", "-c:v", "copy",
                 "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart", "-shortest", out], check=True)
 print("wrote", out)
