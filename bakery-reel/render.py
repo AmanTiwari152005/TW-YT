@@ -333,7 +333,7 @@ def phone(pen, x, y, s, t_local, key="ph"):
     c.set_source_rgba(*INK); rrect(c, x - 60 * s, y - ph / 2 + 30 * s, 120 * s, 28 * s, 14 * s); c.fill()
     cairo_text(c, "11:47 PM", POP7, int(26 * s), (120, 120, 128), x, y - ph / 2 + 100 * s)
     # bubbles
-    b1 = eout((t_local - 0.2) / 0.4); b2 = eout((t_local - 1.4) / 0.4); typing = 0.7 < t_local < 1.4
+    b1 = eout((t_local - 0.1) / 0.3); b2 = eout((t_local - 0.85) / 0.3); typing = 0.4 < t_local < 0.85
     if b1 > 0:
         c.save(); c.translate(0, (1 - b1) * 30); c.set_source_rgba(0.88, 0.88, 0.9, b1)
         rrect(c, x - pw / 2 + 40 * s, y - 210 * s, 300 * s, 92 * s, 30 * s); c.fill()
@@ -350,7 +350,7 @@ def phone(pen, x, y, s, t_local, key="ph"):
         for i, ln in enumerate(["Yes! Want me to", "save a fresh loaf", "for you at 8 AM?"]):
             cairo_text(c, ln, POP6, int(27 * s), (255, 255, 255), x - pw / 2 + 220 * s, y - 42 * s + i * 40 * s)
         c.restore()
-    b3 = eout((t_local - 2.6) / 0.4)
+    b3 = eout((t_local - 2.0) / 0.3)
     if b3 > 0:
         c.set_source_rgba(0.88, 0.88, 0.9, b3); rrect(c, x + pw / 2 - 230 * s, y + 120 * s, 190 * s, 70 * s, 30 * s); c.fill()
         cairo_text(c, "Yes please!", POP6, int(27 * s), (40, 40, 46), x + pw / 2 - 135 * s, y + 155 * s)
@@ -457,20 +457,20 @@ def draw_scene(sc, c, pen, t, f):
             a = 0.5 + 0.5 * math.sin(t * 2 + k); c.set_source_rgba(1, 0.95, 0.8, 0.6 * a); c.arc(sx, sy, 2.4, 0, 2 * math.pi); c.fill()
         c.set_source_rgba(*YEL); c.arc(880, 700, 56, 0, 2 * math.pi); c.fill()
         c.set_source_rgba(*NIGHT[:3], 1); c.arc(905, 685, 50, 0, 2 * math.pi); c.fill()
-        ph_in = eout((lt - 2.0) / 0.6)
+        ph_in = eout((lt - 2.25) / 0.5)
         zc = lerp(1.0, 0.86, ph_in)
         cam(c, zc, 540, 1250)
         ground(pen, 1600, col=hx("#B9B3A6"))
         bakery(pen, 460, 1600, 0.95, t, door=1, door_open=0, night=True, glow=0)
         person(pen, 820, 1660, 0.8, walking=False, scarf=ORA, key="knocker", flip=-1, arm_up=1.0 if int(lt * 3) % 2 == 0 and lt < 2.2 else 0.6)
-        if 0.6 < lt < 2.4:
+        if 0.5 < lt < 2.3:
             a = min(1, (lt - 0.6) * 3) * (1 if lt < 2.1 else max(0, (2.4 - lt) / 0.3))
             cairo_text(c, "knock", POP7, 40, (255, 240, 200), 700 + math.sin(lt * 20) * 4, 1260)
             cairo_text(c, "knock", POP7, 40, (255, 240, 200), 730 + math.sin(lt * 23) * 4, 1210)
         c.restore()
         if ph_in > 0:
             c.save(); c.translate(0, (1 - ph_in) * 900)
-            phone(pen, 540, 1180, 1.25, lt - 2.2)
+            phone(pen, 540, 1180, 1.25, lt - 2.35)
             c.restore()
     elif sc == 9:
         c.save()
@@ -513,19 +513,23 @@ def draw_scene(sc, c, pen, t, f):
             person(pen, x, 1660 + (i % 3) * 22, 0.78, walking=False, scarf=col, key=("p10", i), flip=1 if x < 540 else -1, look_up=0.4, arm_up=(1 if (i % 2 and int(t * 2 + i) % 3 == 0) else 0))
         c.restore()
 
+@lru_cache(maxsize=2)
+def logo_surface(width):
+    im = Image.open(os.path.join(HERE, "logo_techwebbed.png")).convert("RGBA")
+    im = im.resize((width, int(im.height * width / im.width)), Image.LANCZOS)
+    arr = np.array(im); bgra = arr[..., [2, 1, 0, 3]].astype(np.float32)
+    bgra[..., :3] *= bgra[..., 3:4] / 255
+    data = bytearray(bgra.astype(np.uint8).tobytes())
+    return cairo.ImageSurface.create_for_data(data, cairo.FORMAT_ARGB32, im.width, im.height, im.width * 4), im.width, im.height
+
 def draw_end(c, pen, t):
     lt = t - SC_START[11]
     a = eout(lt / 0.5)
     c.save(); c.translate(0, (1 - a) * 60)
-    # wordmark
-    x0 = 540
-    pieces = [("Tech ", POP8, (0, 150, 230)), ("W", POP8, (247, 148, 30)), ("ebbed", POP8, (28, 28, 34))]
-    sizes = [text_img(p[0], p[1], 120, p[2]).width for p in pieces]
-    xs = x0 - sum(sizes) / 2
-    for (tx, fnt, col), wdt in zip(pieces, sizes):
-        cairo_text(c, tx, fnt, 120, col, xs, 700, anchor="lm"); xs += wdt - 8
-    pen.crayon([(300, 790), (540, 800), (780, 788)], 10, YEL, "endu", progress=eout((lt - 0.3) / 0.6))
-    cairo_text(c, "We build all four.", SERIF, 76, (0, 150, 230), 540, 930)
+    # real logo
+    surf, lw, lh = logo_surface(920)
+    c.set_source_surface(surf, 540 - lw / 2, 700 - lh / 2); c.paint()
+    cairo_text(c, "We build all four.", SERIF, 78, (0, 140, 216), 540, 940)
     chips = ["Website", "Google Ads", "Meta Ads", "AI Chatbot"]
     cols = [BLUE, YEL, ORA, RED]
     for i, ch in enumerate(chips):
@@ -549,8 +553,11 @@ EMPH = {"red": (227, 30, 36), "ora": (232, 128, 10), "blue": (0, 140, 216), None
 def layout_chunk(ci):
     txt, sc, ecol = CHUNKS[ci]
     toks = txt.split(); out = []
+    inside = False
     for tk in toks:
-        em = tk.startswith("*")
+        em = inside or tk.startswith("*")
+        if tk.startswith("*"): inside = True
+        if tk.endswith("*") or tk.endswith("*.") : inside = False
         clean = tk.replace("*", "")
         f = ImageFont.truetype(SERIF if em else POP6, 84 if em else 60)
         out.append((clean, em, f))
