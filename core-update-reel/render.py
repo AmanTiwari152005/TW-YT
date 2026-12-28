@@ -87,16 +87,17 @@ def ink_card(c, x, y, w, h, r=22, fill=WHITE, a=1.0, off=10, lw=3):
     src(c, fill, a); rr(c, x, y, w, h, r); c.fill()
     src(c, INK, a); c.set_line_width(lw); rr(c, x, y, w, h, r); c.stroke()
 
+PAD = 36
 @lru_cache(maxsize=6000)
 def timg(s, font, size, col, tracking=0):
     f = ImageFont.truetype(font, size); asc, desc = f.getmetrics()
     if not tracking:
         l, t_, r_, b_ = f.getbbox(s)
-        im = Image.new("RGBA", (max(1, r_ - l) + 12, asc + desc + 12), (0, 0, 0, 0)); ImageDraw.Draw(im).text((6 - l, 6), s, font=f, fill=col)
+        im = Image.new("RGBA", (max(1, r_ - l) + 2 * PAD, asc + desc + 2 * PAD), (0, 0, 0, 0)); ImageDraw.Draw(im).text((PAD - l, PAD), s, font=f, fill=col)
     else:
-        tw = int(sum(f.getlength(ch) + tracking for ch in s)) + 14
-        im = Image.new("RGBA", (tw, asc + desc + 12), (0, 0, 0, 0)); d = ImageDraw.Draw(im); x = 6
-        for ch in s: d.text((x, 6), ch, font=f, fill=col); x += f.getlength(ch) + tracking
+        tw = int(sum(f.getlength(ch) + tracking for ch in s)) + 2 + 2 * PAD
+        im = Image.new("RGBA", (tw, asc + desc + 2 * PAD), (0, 0, 0, 0)); d = ImageDraw.Draw(im); x = PAD
+        for ch in s: d.text((x, PAD), ch, font=f, fill=col); x += f.getlength(ch) + tracking
     arr = np.array(im).astype(np.float32); bgra = arr[..., [2, 1, 0, 3]]; bgra[..., :3] *= bgra[..., 3:4] / 255
     data = bytearray(bgra.astype(np.uint8).tobytes())
     return cairo.ImageSurface.create_for_data(data, cairo.FORMAT_ARGB32, im.width, im.height, im.width * 4), im.width, im.height
@@ -105,10 +106,10 @@ def text(c, s, font, size, col, x, y, anchor="mm", a=1.0, scale=1.0, tracking=0)
     if a <= 0.003: return text_w(s, font, size, tracking) * scale
     surf, w, h = timg(s, font, size, t8(col), tracking)
     c.save(); c.translate(x, y); sc(c, scale)
-    ox = {"l": -6, "m": -w / 2, "r": -w + 6}[anchor[0]]; oy = {"t": 0, "m": -h / 2, "b": -h}[anchor[1]]
+    ox = {"l": -PAD, "m": -w / 2, "r": -w + PAD}[anchor[0]]; oy = {"t": -PAD + 6, "m": -h / 2, "b": -h + PAD - 6}[anchor[1]]
     c.set_source_surface(surf, ox, oy); c.paint_with_alpha(min(1, a)); c.restore()
-    return (w - 12) * scale
-def text_w(s, font, size, tracking=0): return timg(s, font, size, (0, 0, 0), tracking)[1] - 12
+    return (w - 2 * PAD) * scale
+def text_w(s, font, size, tracking=0): return timg(s, font, size, (0, 0, 0), tracking)[1] - 2 * PAD
 
 def check(c, x, y, s, col=WHITE, a=1.0):
     src(c, col, a); c.set_line_width(s * 0.22); c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_join(cairo.LINE_JOIN_ROUND)
@@ -219,12 +220,14 @@ def masthead(c, t):
         if cur: src(c, INK, a); c.set_line_width(3); c.arc(x, 203, 25, 0, 2 * math.pi); c.stroke()
 
 # ------------------------------------------------------------------ presenter
-HEAD_TOP, HEAD_CX = 455, 445
+# circle in source coords: holds head + shoulders, never reaches the frame-edge cuts (x=0 from y 1276, x=1079 from y 1448)
+SCX, SCY, SR = 470, 885, 460
 def layout(t):
-    big = (0.9, 540 - 0.9 * HEAD_CX, H - 0.9 * H + 2)
-    s = 0.55; small = (s, 540 - s * HEAD_CX, 1125 - s * HEAD_TOP)
+    big = (380 / SR, 540, 1200)          # scale, circle centre x, y on screen
+    small = (255 / SR, 540, 1365)
     k = eio((t - 4.45) / 0.55)
-    return tuple(lerp(p, q, k) for p, q in zip(big, small))
+    s_, cx, cy = (lerp(p, q, k) for p, q in zip(big, small))
+    return s_, cx - s_ * SCX, cy - s_ * SCY, cx, cy, s_ * SR
 
 def refine_alpha(al):
     a = grey_erosion(al, size=(3, 3)).astype(np.float32)
@@ -233,13 +236,20 @@ def refine_alpha(al):
     return a.astype(np.uint8)
 
 def draw_presenter(c, t, fg, al):
-    s, ox, oy = layout(t)
+    s, ox, oy, cx, cy, r = layout(t)
     a = refine_alpha(al); a32 = a.astype(np.float32)[..., None] / 255
     bgra = np.empty((H, W, 4), np.uint8); bgra[..., :3] = (fg[..., ::-1].astype(np.float32) * a32).astype(np.uint8); bgra[..., 3] = a
     person = cairo.ImageSurface.create_for_data(bytearray(bgra.tobytes()), cairo.FORMAT_ARGB32, W, H, W * 4)
-    c.save(); c.translate(ox, oy); c.scale(s, s)
+    src(c, INK); c.arc(cx + 10, cy + 10, r + 8, 0, 2 * math.pi); c.fill()                  # hard shadow
+    src(c, WHITE); c.arc(cx, cy, r + 8, 0, 2 * math.pi); c.fill()                          # white ring
+    g = cairo.LinearGradient(cx, cy - r, cx, cy + r)
+    g.add_color_stop_rgb(0, 0.86, 0.93, 0.98); g.add_color_stop_rgb(1, 0.66, 0.82, 0.95)
+    c.save(); c.arc(cx, cy, r, 0, 2 * math.pi); c.clip()
+    c.set_source(g); c.paint()
+    c.translate(ox, oy); c.scale(s, s)
     c.set_source_surface(person, 0, 0); c.get_source().set_filter(cairo.FILTER_GOOD); c.paint()
     c.restore()
+    src(c, INK); c.set_line_width(3.5); c.arc(cx, cy, r + 8, 0, 2 * math.pi); c.stroke()
 
 # ------------------------------------------------------------------ hook (full-frame clip)
 def hook(c, t, broll):
@@ -262,8 +272,8 @@ def hook_text(c, t):
         tw = text_w("GOOGLE SEARCH · DEC 2026", P7, 22, 3) + 44
         c.set_source_rgba(1, 1, 1, 0.9 * a); c.set_line_width(2.5); rr(c, 540 - tw / 2, 150, tw, 48, 24); c.stroke()
         text(c, "GOOGLE SEARCH · DEC 2026", P7, 22, WHITE, 540, 175, "mm", a, tracking=3)
-        text(c, "December", SERIF, 108, WHITE, 540, 275, "mm", a, scale=lerp(1.06, 1, eout(t / 0.5)))
-        text(c, "Core Update", SERIF, 108, WHITE, 540, 385, "mm", a, scale=lerp(1.06, 1, eout(t / 0.5)))
+        text(c, "Google December", SERIF, 96, WHITE, 540, 275, "mm", a, scale=lerp(1.06, 1, eout(t / 0.5)))
+        text(c, "Core Update", SERIF, 104, WHITE, 540, 385, "mm", a, scale=lerp(1.06, 1, eout(t / 0.5)))
         ks = (t - wt("complete.") + 0.05) / 0.3
         if ks > 0:
             c.save(); c.translate(540, 520); c.rotate(-0.03); sc(c, lerp(1.5, 1, back(cl(ks))))
@@ -273,8 +283,8 @@ def hook_text(c, t):
             text(c, "UPDATE COMPLETE", P8, 34, WHITE, 24, 2, "mm", al, tracking=3); c.restore()
     if k2 > 0:
         a = a0 * k2
-        text(c, "5 things", SERIF, 150, YEL, 540, 300 + (1 - k2) * 20, "mm", a)
-        text(c, "to do right now", SERIF5, 64, WHITE, 540, 440 + (1 - k2) * 20, "mm", a)
+        text(c, "5 things", SERIF, 150, YEL, 540, 330 + (1 - k2) * 20, "mm", a)
+        text(c, "to do right now", SERIF5, 64, WHITE, 540, 480 + (1 - k2) * 20, "mm", a)
 
 # ------------------------------------------------------------------ media window
 def draw_clip(c, t, broll, info, k):
@@ -529,7 +539,7 @@ def caption(c, t):
     lines = [[(w, wd) for w, wd in ln if t >= w["s"] - 0.05] for ln in lines]
     lines = [ln for ln in lines if ln]
     if not lines: return
-    y0 = 1660; lh = 72
+    y0 = 1695; lh = 72
     widths = [sum(wd for _, wd in ln) for ln in lines]
     tot_w = max(widths)
     kc = eout((t - allw[0]["s"] + 0.1) / 0.18)
