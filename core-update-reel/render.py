@@ -149,6 +149,36 @@ def logo_surface(width):
     data = bytearray(bgra.astype(np.uint8).tobytes())
     return cairo.ImageSurface.create_for_data(data, cairo.FORMAT_ARGB32, im.width, im.height, im.width * 4), im.width, im.height
 
+
+from scipy.ndimage import grey_erosion, gaussian_filter
+
+# ------------------------------------------------------------------ timeline
+WX, WY, WW, WH = 70, 290, 940, 530          # media window (clip area); strip below to WY+780
+STRIP_Y, STRIP_H = WY + WH, 250
+CS = [wt("keywords") - 0.3, wt("your", 18) - 0.05, wt("original") - 0.3, wt("Update", 28) + 0.35, wt("long-term") - 0.1]
+HOOK_END = 4.9
+# (t0, t1, clip id, source start, speed, full-frame)
+BROLL = [(0.0, HOOK_END, 23282, 0.5, 1, True),
+         (HOOK_END, 7.9, 31771, 0.0, 1, False),
+         (SOWHAT, S_START[0], 9188, 2.0, 1, False),
+         (S_START[0], CS[0], 5601, 1.0, 1, False),
+         (S_START[1], CS[1], 1808, 1.0, 1, False),
+         (S_START[2], CS[2], 20810, 1.0, 1, False),
+         (S_START[3], CS[3], 49365, 2.0, 1, False),
+         (S_START[4], CS[4], 9762, 3.0, 3.0, False),
+         (CTA, START, 721, 1.0, 1, False),
+         (START, FOLLOW, 23148, 2.0, 1, False)]
+# what fills the window: ("clip", kicker, headline, step) or ("card", fn)
+CONTENT = [(HOOK_END, 7.9, "clip", ("HOW CORE UPDATES WORK", "Google re-checks every page", None)),
+           (7.9, SOWHAT, "card", "explain"),
+           (SOWHAT, S_START[0], "clip", ("SO…", "What should you do?", None))]
+for i in range(5):
+    CONTENT.append((S_START[i], CS[i], "clip", (f"STEP 0{i + 1}", STEP_NAME[i], i)))
+    CONTENT.append((CS[i], S_START[i + 1] if i < 4 else CTA, "card", f"s{i + 1}"))
+CONTENT += [(CTA, START, "clip", ("THE LESSON", "Stop chasing algorithms.", None)),
+            (START, FOLLOW, "clip", ("DO THIS INSTEAD", "Create better content for users", None)),
+            (FOLLOW, TOTAL + 1, "card", "end")]
+
 # ------------------------------------------------------------------ set
 @lru_cache(maxsize=1)
 def bg_surface():
@@ -159,29 +189,9 @@ def bg_surface():
     gsurf = cairo.ImageSurface.create_for_data(bytearray(img.tobytes()), cairo.FORMAT_ARGB32, W // 2, H // 2, W * 2)
     c.save(); c.scale(2, 2); c.set_source_surface(gsurf); c.paint_with_alpha(0.5); c.restore()
     src(c, RULE, 0.7); c.set_line_width(1.2)
-    for x in range(60, W, 160): c.move_to(x, 300); c.line_to(x, H)
+    for x in range(60, W, 160): c.move_to(x, 1080); c.line_to(x, H)
     c.stroke()
-    text(c, "UPDATE", SERIF, 330, hx("#E9E2D3"), 540, 1300, "mm")
     return s
-
-def masthead(c, t):
-    a = eout(t / 0.4)
-    src(c, INK, a); c.rectangle(60, 160, 960, 6); c.fill(); c.rectangle(60, 262, 960, 2); c.fill()
-    text(c, "The SEO Desk", SERIF, 50, INK, 60, 214, "lm", a)
-    ri = step_at(t)
-    if ri < 0 or t >= CTA - 0.1:
-        text(c, "DECEMBER 2026 · CORE UPDATE", P7, 20, MUTED, 1020, 214, "rm", a, tracking=2)
-    else:
-        for i in range(5):
-            x = 780 + i * 50; done = i < ri; cur = i == ri
-            if done or cur:
-                src(c, STEP_COL[i], a); c.arc(x, 214, 19, 0, 2 * math.pi); c.fill()
-                text(c, str(i + 1), P8, 20, WHITE, x, 215, "mm", a)
-            else:
-                src(c, INK, a); c.set_line_width(2.5); c.arc(x, 214, 18, 0, 2 * math.pi); c.stroke()
-                text(c, str(i + 1), P7, 20, INK, x, 215, "mm", a)
-            if cur:
-                src(c, INK, a); c.set_line_width(3); c.arc(x, 214, 25, 0, 2 * math.pi); c.stroke()
 
 def step_at(t):
     ri = -1
@@ -189,31 +199,150 @@ def step_at(t):
         if t >= s - 0.15: ri = i
     return ri
 
-# ------------------------------------------------------------------ presenter
-def layout(t):
-    big = (0.86, 540 - 540 * 0.86, 1920 - 1920 * 0.86 + 40)
-    side = (0.62, 720 - 540 * 0.62, 1920 - 1920 * 0.62 + 20)
-    mid = (0.62, 540 - 540 * 0.62, 1920 - 1920 * 0.62 + 20)
-    k1 = eio((t - (S_START[0] - 0.4)) / 0.6); k2 = eio((t - (CTA - 0.3)) / 0.6)
-    a = tuple(lerp(p, q, k1) for p, q in zip(big, side))
-    return tuple(lerp(p, q, k2) for p, q in zip(a, mid))
+def masthead(c, t):
+    a = eout((t - 4.6) / 0.4)
+    if a <= 0: return
+    src(c, INK, a); c.rectangle(60, 150, 960, 6); c.fill(); c.rectangle(60, 250, 960, 2); c.fill()
+    text(c, "The SEO Desk", SERIF, 50, INK, 60, 203, "lm", a)
+    ri = step_at(t)
+    if ri < 0 or t >= CTA - 0.1:
+        text(c, "DECEMBER 2026 · CORE UPDATE", P7, 20, MUTED, 1020, 203, "rm", a, tracking=2)
+        return
+    for i in range(5):
+        x = 780 + i * 50; done = i < ri; cur = i == ri
+        if done or cur:
+            src(c, STEP_COL[i], a); c.arc(x, 203, 19, 0, 2 * math.pi); c.fill()
+            text(c, str(i + 1), P8, 20, WHITE, x, 204, "mm", a)
+        else:
+            src(c, INK, a); c.set_line_width(2.5); c.arc(x, 203, 18, 0, 2 * math.pi); c.stroke()
+            text(c, str(i + 1), P7, 20, INK, x, 204, "mm", a)
+        if cur: src(c, INK, a); c.set_line_width(3); c.arc(x, 203, 25, 0, 2 * math.pi); c.stroke()
 
-def draw_presenter(c, t, fg, al, ol):
+# ------------------------------------------------------------------ presenter
+HEAD_TOP, HEAD_CX = 455, 445
+def layout(t):
+    big = (0.9, 540 - 0.9 * HEAD_CX, H - 0.9 * H + 2)
+    s = 0.55; small = (s, 540 - s * HEAD_CX, 1125 - s * HEAD_TOP)
+    k = eio((t - 4.45) / 0.55)
+    return tuple(lerp(p, q, k) for p, q in zip(big, small))
+
+def refine_alpha(al):
+    a = grey_erosion(al, size=(3, 3)).astype(np.float32)
+    a = gaussian_filter(a, 0.9)
+    a = np.clip((a - 18) * (255 / 225), 0, 255)          # tighten the soft fringe a little
+    return a.astype(np.uint8)
+
+def draw_presenter(c, t, fg, al):
     s, ox, oy = layout(t)
-    a32 = al.astype(np.float32)[..., None] / 255
-    bgra = np.empty((H, W, 4), np.uint8); bgra[..., :3] = (fg[..., ::-1].astype(np.float32) * a32).astype(np.uint8); bgra[..., 3] = al
+    a = refine_alpha(al); a32 = a.astype(np.float32)[..., None] / 255
+    bgra = np.empty((H, W, 4), np.uint8); bgra[..., :3] = (fg[..., ::-1].astype(np.float32) * a32).astype(np.uint8); bgra[..., 3] = a
     person = cairo.ImageSurface.create_for_data(bytearray(bgra.tobytes()), cairo.FORMAT_ARGB32, W, H, W * 4)
-    ob = np.empty((H, W, 4), np.uint8); ob[..., :3] = ol[..., None]; ob[..., 3] = ol
-    outline = cairo.ImageSurface.create_for_data(bytearray(ob.tobytes()), cairo.FORMAT_ARGB32, W, H, W * 4)
     c.save(); c.translate(ox, oy); c.scale(s, s)
-    # hard ink shadow of the sticker, then white outline, then the person
-    c.save(); c.translate(14, 14); src(c, INK, 0.9); c.mask_surface(outline, 0, 0); c.restore()
-    c.set_source_surface(outline, 0, 0); c.get_source().set_filter(cairo.FILTER_GOOD); c.paint()
     c.set_source_surface(person, 0, 0); c.get_source().set_filter(cairo.FILTER_GOOD); c.paint()
     c.restore()
 
+# ------------------------------------------------------------------ hook (full-frame clip)
+def hook(c, t, broll):
+    k_out = eio((t - 4.4) / 0.45)
+    if k_out >= 1: return
+    surf = cairo.ImageSurface.create_for_data(broll, cairo.FORMAT_RGB24, W, H, W * 4)
+    c.set_source_surface(surf, 0, 0); c.paint_with_alpha(1 - k_out)
+    g = cairo.LinearGradient(0, 0, 0, H)
+    g.add_color_stop_rgba(0, 0.02, 0.06, 0.14, 0.78 * (1 - k_out)); g.add_color_stop_rgba(0.42, 0.02, 0.06, 0.14, 0.45 * (1 - k_out))
+    g.add_color_stop_rgba(1, 0.02, 0.06, 0.14, 0.7 * (1 - k_out))
+    c.set_source(g); c.paint()
+
+def hook_text(c, t):
+    a0 = 1 - eio((t - 4.35) / 0.35)
+    if a0 <= 0: return
+    k1 = eout(t / 0.35) * (1 - eout((t - wt("focus") + 0.1) / 0.25))
+    k2 = eout((t - wt("focus") + 0.05) / 0.35)
+    if k1 > 0:
+        a = a0 * k1
+        tw = text_w("GOOGLE SEARCH · DEC 2026", P7, 22, 3) + 44
+        c.set_source_rgba(1, 1, 1, 0.9 * a); c.set_line_width(2.5); rr(c, 540 - tw / 2, 150, tw, 48, 24); c.stroke()
+        text(c, "GOOGLE SEARCH · DEC 2026", P7, 22, WHITE, 540, 175, "mm", a, tracking=3)
+        text(c, "December", SERIF, 108, WHITE, 540, 275, "mm", a, scale=lerp(1.06, 1, eout(t / 0.5)))
+        text(c, "Core Update", SERIF, 108, WHITE, 540, 385, "mm", a, scale=lerp(1.06, 1, eout(t / 0.5)))
+        ks = (t - wt("complete.") + 0.05) / 0.3
+        if ks > 0:
+            c.save(); c.translate(540, 520); c.rotate(-0.03); sc(c, lerp(1.5, 1, back(cl(ks))))
+            al = a * cl(ks * 3); w_ = text_w("UPDATE COMPLETE", P8, 34, 3) + 110
+            src(c, GREEN, al); rr(c, -w_ / 2, -36, w_, 72, 36); c.fill()
+            check(c, -w_ / 2 + 44, 0, 26, WHITE, al)
+            text(c, "UPDATE COMPLETE", P8, 34, WHITE, 24, 2, "mm", al, tracking=3); c.restore()
+    if k2 > 0:
+        a = a0 * k2
+        text(c, "5 things", SERIF, 150, YEL, 540, 300 + (1 - k2) * 20, "mm", a)
+        text(c, "to do right now", SERIF5, 64, WHITE, 540, 440 + (1 - k2) * 20, "mm", a)
+
+# ------------------------------------------------------------------ media window
+def draw_clip(c, t, broll, info, k):
+    kicker, head, step = info
+    ink_card(c, WX, WY, WW, WH + STRIP_H, 26, WHITE, 1.0)
+    surf = cairo.ImageSurface.create_for_data(broll, cairo.FORMAT_RGB24, W, H, W * 4)
+    c.save(); c.new_path()
+    r = 24; x, y, w, h = WX + 1.5, WY + 1.5, WW - 3, WH
+    c.move_to(x, y + h); c.line_to(x, y + r); c.arc(x + r, y + r, r, math.pi, 1.5 * math.pi); c.line_to(x + w - r, y)
+    c.arc(x + w - r, y + r, r, 1.5 * math.pi, 2 * math.pi); c.line_to(x + w, y + h); c.close_path(); c.clip()
+    c.set_source_surface(surf, 0, 0); c.paint(); c.restore()
+    src(c, INK); c.rectangle(WX, WY + WH, WW, 3); c.fill()
+    col = STEP_COL[step] if step is not None else BLUE_D
+    if step is not None:
+        text(c, f"0{step + 1}", SERIF, 150, col, WX + 40, STRIP_Y + 128, "lm", k)
+        text(c, kicker, P7, 20, MUTED, WX + 260, STRIP_Y + 82, "lm", k, tracking=3)
+        text(c, head, P8, 50, INK, WX + 260, STRIP_Y + 140, "lm", k)
+        src(c, col, k); c.rectangle(WX + 260, STRIP_Y + 182, 120 * eout(k), 6); c.fill()
+    else:
+        text(c, kicker, P7, 20, MUTED, 540, STRIP_Y + 72, "mm", k, tracking=3)
+        size = 54 if text_w(head, SERIF, 54) < WW - 80 else 46
+        text(c, head, SERIF, size, INK, 540, STRIP_Y + 140, "mm", k)
+
+def c_end(c, t, a):
+    k = eout((t - FOLLOW + 0.1) / 0.4)
+    ink_card(c, CX, CY, CW, CH, 26, WHITE, 1.0)
+    surf, lw, lh = logo_surface(680)
+    c.set_source_surface(surf, 540 - lw / 2, CY + 100 + (1 - k) * 20); c.paint_with_alpha(k)
+    text(c, "SEO updates, explained simply", SERIF, 42, INK, 540, CY + 400, "mm", k)
+    tap = FOLLOW + 0.6; fol = t > tap
+    kb = back((t - FOLLOW - 0.1) / 0.4)
+    if kb > 0:
+        c.save(); c.translate(540, CY + 545); sc(c, kb)
+        src(c, INK); rr(c, -220 + 8, -50 + 8, 440, 100, 50); c.fill()
+        src(c, GREEN if fol else BLUE); rr(c, -220, -50, 440, 100, 50); c.fill()
+        src(c, INK); c.set_line_width(3); rr(c, -220, -50, 440, 100, 50); c.stroke()
+        if fol: check(c, -110, 0, 30, WHITE)
+        text(c, "Following" if fol else "+  Follow", P8, 40, WHITE, 20 if fol else 0, 2, "mm"); c.restore()
+    if t > FOLLOW + 0.15:
+        pointer(c, 735, lerp(CY + 740, CY + 580, eout((t - FOLLOW - 0.15) / 0.4)), cl((t - FOLLOW) / 0.2), 1 if fol else 0)
+    text(c, "techwebbed.com", P7, 30, MUTED, 540, CY + 700, "mm", k)
+
+def window(c, t, broll):
+    if t < HOOK_END - 0.25: return
+    cur = None
+    for seg in CONTENT:
+        if seg[0] - 1e-6 <= t < seg[1]: cur = seg
+    if cur is None: cur = CONTENT[0]
+    t0 = cur[0]
+    if cur is CONTENT[0]:
+        kin = eout((t - (HOOK_END - 0.25)) / 0.4)
+    else:
+        kin = eout((t - t0) / 0.22)
+    c.save()
+    s_ = lerp(0.965, 1.0, kin); c.translate(540, WY + 390); c.scale(s_, s_); c.translate(-540, -(WY + 390))
+    c.push_group()
+    if cur[2] == "clip":
+        if t >= HOOK_END: draw_clip(c, t, broll, cur[3], eout((t - t0 - 0.05) / 0.3))
+        else:
+            ink_card(c, WX, WY, WW, WH + STRIP_H, 26, WHITE, 1.0)
+    else:
+        {"explain": c_explain, "s1": s1, "s2": s2, "s3": s3, "s4": s4, "s5": s5, "end": c_end}[cur[3]](c, t, 1.0)
+    c.pop_group_to_source(); c.paint_with_alpha(lerp(0.0 if cur is CONTENT[0] else 0.55, 1.0, kin))
+    c.restore()
+
+
 # ------------------------------------------------------------------ cards
-CX, CY, CW, CH = 70, 310, 930, 760
+CX, CY, CW, CH = 70, 290, 940, 780
 def card_head(c, a, kicker, title, col):
     ink_card(c, CX, CY, CW, CH, 26, WHITE, a)
     src(c, col, a); rr(c, CX + 34, CY + 32, text_w(kicker, P8, 18, 2) + 34, 40, 20); c.fill()
@@ -225,7 +354,7 @@ def c_status(c, t, a):
     card_head(c, a, "SEARCH STATUS", "Ranking update", BLUE)
     y = CY + 200
     text(c, "December 2026 core update", P7, 34, INK, CX + 34, y, "lm", a)
-    text(c, "Dec 2  →  Dec 18, 2026", P6, 26, MUTED, CX + 34, y + 50, "lm", a)
+    text(c, "Dec 2 – Dec 18, 2026", P6, 26, MUTED, CX + 34, y + 50, "lm", a)
     k = eio((t - 0.25) / 1.3)
     src(c, hx("#EEE9DE"), a); rr(c, CX + 34, y + 100, CW - 68, 30, 15); c.fill()
     src(c, GREEN if k >= 1 else BLUE, a); rr(c, CX + 34, y + 100, max(30, (CW - 68) * k), 30, 15); c.fill()
@@ -284,7 +413,7 @@ def s1(c, t, a):
     text(c, "PAGE", P7, 18, MUTED, CX + 50, CY + 275, "lm", a, tracking=2); text(c, "CLICKS", P7, 18, MUTED, CX + CW - 50, CY + 275, "rm", a, tracking=2)
     for i, (pg, ch, drop) in enumerate(ROWS):
         y = CY + 300 + i * 66
-        k = eout((t - S_START[0] - 0.5 - i * 0.12) / 0.3)
+        k = eout((t - CS[0] - 0.3 - i * 0.12) / 0.3)
         if drop and kd > 0: src(c, hx("#FDECEC"), a * kd); rr(c, CX + 34, y, CW - 68, 56, 12); c.fill()
         text(c, pg, P6, 26, INK, CX + 50, y + 28, "lm", a * k)
         text(c, ch, P8, 26, RED if drop else GREEN, CX + CW - 50, y + 28, "rm", a * k)
@@ -307,10 +436,10 @@ def serp(c, x, y, url, title, desc, a, tcol=LINKC):
 
 def s2(c, t, a):
     card_head(c, a, "SEARCH INTENT", "What did they really want?", STEP_COL[1])
-    q = "how to speed up my website"; t0 = S_START[1] + 0.5
+    q = "how to speed up my website"; t0 = CS[1] + 0.25
     n = int(len(q) * cl((t - t0) / 1.1))
     search_bar(c, CX + 34, CY + 180, CW - 68, q[:n], a, t < t0 + 1.4 and int(t * 4) % 2 == 0)
-    kb = eout((t - wt("content", 18)) / 0.4)
+    kb = eout((t - CS[1] - 1.4) / 0.4)
     y = CY + 300
     src(c, hx("#FDF0F0"), a * kb); rr(c, CX + 34, y, CW - 68, 170, 18); c.fill()
     serp(c, CX + 64, y + 36, "agency.com › services", "Our Services | Contact Us Today", "We offer web services. Call now for a quote...", a * kb, hx("#7D7A73"))
@@ -367,7 +496,7 @@ def s5(c, t, a):
     src(c, RULE, a); c.set_line_width(2)
     for i in range(5): c.move_to(x0, y0 + i * h_ / 4); c.line_to(x0 + w_, y0 + i * h_ / 4)
     c.stroke()
-    rv = eio((t - S_START[4] - 0.3) / 3.2); n = 80; m = max(2, int(n * rv))
+    rv = eio((t - CS[4] - 0.1) / 2.4); n = 80; m = max(2, int(n * rv))
     def quick(u): return 0.25 + 0.5 * math.exp(-((u - 0.3) / 0.08) ** 2) + 0.35 * math.exp(-((u - 0.65) / 0.06) ** 2) - 0.12 * u
     def longt(u): return 0.2 + 0.62 * u ** 1.3 + 0.02 * math.sin(u * 30)
     for fn, col, lw in ((quick, hx("#A39E93"), 4), (longt, BLUE_D, 6)):
@@ -384,123 +513,56 @@ def s5(c, t, a):
 
 STEPS = [s1, s2, s3, s4, s5]
 
-def c_cta(c, t, a):
-    if t < FOLLOW - 0.1:
-        ink_card(c, CX, CY, CW, CH, 26, WHITE, a)
-        tags = [("Algorithm hacks", -0.06, 330, CY + 300), ("Keyword tricks", 0.05, 720, CY + 400), ("Quick fixes", -0.03, 440, CY + 520)]
-        kx = eout((t - wt("chasing")) / 0.4); kf = eio((t - START + 0.2) / 0.6)
-        for lab, rot, x, y in tags:
-            yy = y + kf * 500
-            sticker(c, x, yy, lab, hx("#B9B3A6"), a * (1 - kf) * eout((t - CTA - 0.2) / 0.3), rot, 38)
-            if kx > 0 and kf < 1:
-                tw = text_w(lab, P8, 38) + 60
-                src(c, RED, a * (1 - kf)); c.set_line_width(6); c.move_to(x - tw / 2, yy); c.line_to(x - tw / 2 + tw * kx, yy); c.stroke()
-        text(c, "Stop chasing algorithms.", SERIF, 62, INK, 540, CY + 120, "mm", a * eout((t - CTA) / 0.4))
-        ks = eout((t - START) / 0.5)
-        if ks > 0:
-            text(c, "Start creating", SERIF, 70, BLUE_D, 540, CY + 340, "mm", a * ks)
-            text(c, "better content", SERIF, 70, BLUE_D, 540, CY + 430, "mm", a * ks)
-            text(c, "for your users.", SERIF, 70, INK, 540, CY + 520, "mm", a * ks)
-            src(c, HILITE, a * ks * 0.9); c.set_line_width(14)
-            kk = eout((t - wt("better") + 0.1) / 0.4)
-            c.move_to(540 - 230, CY + 470); c.line_to(540 - 230 + 460 * kk, CY + 466); c.stroke()
-    else:
-        k = eout((t - FOLLOW + 0.1) / 0.4)
-        ink_card(c, CX, CY, CW, CH, 26, WHITE, a)
-        surf, lw, lh = logo_surface(680)
-        c.set_source_surface(surf, 540 - lw / 2, CY + 90 + (1 - k) * 20); c.paint_with_alpha(k)
-        text(c, "SEO updates, explained simply", SERIF, 42, INK, 540, CY + 390, "mm", k)
-        tap = FOLLOW + 0.6; fol = t > tap
-        kb = back((t - FOLLOW) / 0.4)
-        if kb > 0:
-            c.save(); c.translate(540, CY + 530); sc(c, kb)
-            src(c, INK); rr(c, -220 + 8, -50 + 8, 440, 100, 50); c.fill()
-            src(c, GREEN if fol else BLUE); rr(c, -220, -50, 440, 100, 50); c.fill()
-            src(c, INK); c.set_line_width(3); rr(c, -220, -50, 440, 100, 50); c.stroke()
-            if fol: check(c, -110, 0, 30, WHITE)
-            text(c, "Following" if fol else "+  Follow", P8, 40, WHITE, 20 if fol else 0, 2, "mm"); c.restore()
-        if t > FOLLOW + 0.15:
-            pointer(c, 735, lerp(CY + 720, CY + 565, eout((t - FOLLOW - 0.15) / 0.4)), cl((t - FOLLOW) / 0.2), 1 if fol else 0)
-        text(c, "techwebbed.com", P7, 30, MUTED, 540, CY + 680, "mm", k)
-
-def hook_title(c, t):
-    """big serif line during 'focus on these five things'."""
-    k = eout((t - wt("focus") + 0.05) / 0.4) * (1 - eout((t - EXPLAIN + 0.2) / 0.3))
-    if k <= 0: return
-    c.save(); c.translate(0, (1 - k) * 30)
-    ink_card(c, 130, CY + 110, 820, 330, 26, YEL, k)
-    text(c, "5 things", SERIF, 120, INK, 540, CY + 235, "mm", k)
-    text(c, "to do right now", SERIF5, 56, INK, 540, CY + 350, "mm", k)
-    c.restore()
-
-def panels(c, t):
-    def slide(fn, t0, t1):
-        kin = eout((t - t0 + 0.1) / 0.45); kout = eio((t - t1 + 0.15) / 0.4) if t1 else 0
-        if kin <= 0 or kout >= 1: return
-        c.save(); c.translate((1 - kin) * 1100 - kout * 1100, 0); c.translate(540, CY + CH / 2); c.rotate((1 - kin) * 0.06 - kout * 0.06); c.translate(-540, -(CY + CH / 2))
-        fn(c, t, 1.0); c.restore()
-    slide(c_status, -1, wt("focus"))
-    hook_title(c, t)
-    slide(c_explain, EXPLAIN, SOWHAT)
-    slide(c_sowhat, SOWHAT, S_START[0])
-    for i in range(5):
-        slide(STEPS[i], S_START[i], S_START[i + 1] if i < 4 else CTA)
-    slide(c_cta, CTA, None)
-
-def step_numeral(c, t):
-    ri = step_at(t)
-    if ri < 0 or t >= CTA - 0.2: return
-    k = eout((t - S_START[ri] + 0.1) / 0.45)
-    kout = eio((t - (S_START[ri + 1] if ri < 4 else CTA) + 0.2) / 0.3)
-    a = k * (1 - kout)
-    text(c, f"0{ri + 1}", SERIF, 230, STEP_COL[ri], 60 + (1 - k) * -40, 1230, "lm", a)
-    text(c, STEP_NAME[ri].split(",")[0].split(" ")[0], P8, 34, INK, 70, 1380, "lm", a)
-    rest = STEP_NAME[ri][len(STEP_NAME[ri].split(" ")[0]) + 1:]
-    text(c, rest, P8, 34, INK, 70, 1424, "lm", a)
-
 # ------------------------------------------------------------------ captions
 def caption(c, t):
     ci = 0
     for i, ch in enumerate(CHUNKS):
         if t >= WORDS[ch[0]]["s"] - 0.1: ci = i
-    ws = [WORDS[i] for i in CHUNKS[ci]]
-    if t > ws[-1]["e"] + 1.0: return
+    allw = [WORDS[i] for i in CHUNKS[ci]]
+    if t > allw[-1]["e"] + 1.0: return
     size = 46; lines, cur, cw = [], [], 0
-    for w in ws:
+    for w in allw:                                    # line breaks fixed from the whole chunk
         wd = text_w(w["w"], P8, size) + 18
-        if cur and cw + wd > 860: lines.append((cur, cw)); cur, cw = [], 0
+        if cur and cw + wd > 860: lines.append(cur); cur, cw = [], 0
         cur.append((w, wd)); cw += wd
-    if cur: lines.append((cur, cw))
-    y0 = 1560; lh = 74
-    tot_w = max(lw for _, lw in lines)
-    kc = eout((t - ws[0]["s"] + 0.1) / 0.18)
-    ink_card(c, (W - tot_w) / 2 - 34, y0 - 50, tot_w + 50, lh * len(lines) + 26, 20, WHITE, kc, 7, 3)
+    if cur: lines.append(cur)
+    lines = [[(w, wd) for w, wd in ln if t >= w["s"] - 0.05] for ln in lines]
+    lines = [ln for ln in lines if ln]
+    if not lines: return
+    y0 = 1660; lh = 72
+    widths = [sum(wd for _, wd in ln) for ln in lines]
+    tot_w = max(widths)
+    kc = eout((t - allw[0]["s"] + 0.1) / 0.18)
+    ink_card(c, (W - tot_w) / 2 - 30 + 9, y0 - 48, tot_w + 42, lh * len(lines) + 24, 20, WHITE, kc, 7, 3)
     y = y0
-    for ln, lw in lines:
+    for ln, lw in zip(lines, widths):
         x = (W - lw + 18) / 2
         for w, wd in ln:
             k = eout((t - w["s"] + 0.05) / 0.14)
-            if k > 0:
-                active = w["s"] - 0.03 <= t < w["e"]
-                emph = w["w"].lower().strip(",") in EMPH or w["w"].lower() in EMPH
-                tw = wd - 18
-                if active:
-                    src(c, HILITE, k); c.move_to(x - 8, y - 24); c.line_to(x + tw + 10, y - 30); c.line_to(x + tw + 8, y + 26); c.line_to(x - 10, y + 30); c.close_path(); c.fill()
-                text(c, w["w"], P8, size, BLUE_D if (emph and not active) else INK, x, y + 1 + (1 - k) * 10, "lm", k)
+            active = w["s"] - 0.03 <= t < w["e"]
+            emph = w["w"].lower().strip(",") in EMPH or w["w"].lower() in EMPH
+            tw = wd - 18
+            if active:
+                src(c, HILITE, k); c.move_to(x - 8, y - 24); c.line_to(x + tw + 10, y - 30); c.line_to(x + tw + 8, y + 26); c.line_to(x - 10, y + 30); c.close_path(); c.fill()
+            text(c, w["w"], P8, size, BLUE_D if (emph and not active) else INK, x, y + 1 + (1 - k) * 8, "lm", k)
             x += wd
         y += lh
 
 # ------------------------------------------------------------------ frame
 def render_frame(args):
-    f, fg, al, ol = args
+    f, fg, al, br = args
     t = f / FPS
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H); c = cairo.Context(surf)
     c.set_source_surface(bg_surface(), 0, 0); c.paint()
-    fgA = np.frombuffer(fg, np.uint8).reshape(H, W, 3); alA = np.frombuffer(al, np.uint8).reshape(H, W); olA = np.frombuffer(ol, np.uint8).reshape(H, W)
-    step_numeral(c, t)
-    draw_presenter(c, t, fgA, alA, olA)
-    panels(c, t)
+    b = np.frombuffer(br, np.uint8).reshape(H, W, 3)
+    bx = np.empty((H, W, 4), np.uint8); bx[..., :3] = b[..., ::-1]; bx[..., 3] = 255
+    broll = bytearray(bx.tobytes())
+    fgA = np.frombuffer(fg, np.uint8).reshape(H, W, 3); alA = np.frombuffer(al, np.uint8).reshape(H, W)
+    hook(c, t, broll)
+    hook_text(c, t)
+    window(c, t, broll)
     masthead(c, t)
+    draw_presenter(c, t, fgA, alA)
     caption(c, t)
     surf.flush()
     arr = np.ndarray((H, W, 4), np.uint8, surf.get_data())
@@ -509,13 +571,13 @@ def render_frame(args):
 def frames(n, start=0):
     def dec(name, fmt):
         return subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{start / FPS:.3f}", "-i", os.path.join(HERE, "out", name), "-f", "rawvideo", "-pix_fmt", fmt, "-"], stdout=subprocess.PIPE)
-    d1, d2, d3 = dec("fgr.mp4", "rgb24"), dec("alpha.mkv", "gray"), dec("outline.mkv", "gray")
+    d1, d2, d3 = dec("fgr.mp4", "rgb24"), dec("alpha.mkv", "gray"), dec("broll.mp4", "rgb24")
     last = None
     for i in range(n):
-        fg = d1.stdout.read(W * H * 3); al = d2.stdout.read(W * H); ol = d3.stdout.read(W * H)
-        if len(fg) < W * H * 3 or len(al) < W * H or len(ol) < W * H: fg, al, ol = last
-        last = (fg, al, ol)
-        yield (start + i, fg, al, ol)
+        fg = d1.stdout.read(W * H * 3); al = d2.stdout.read(W * H); br = d3.stdout.read(W * H * 3)
+        if len(fg) < W * H * 3 or len(al) < W * H or len(br) < W * H * 3: fg, al, br = last
+        last = (fg, al, br)
+        yield (start + i, fg, al, br)
 
 if __name__ == "__main__":
     out = sys.argv[1]

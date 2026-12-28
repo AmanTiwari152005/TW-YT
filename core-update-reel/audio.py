@@ -95,7 +95,7 @@ add(SFX, marimba(mtof(74), 1.4) + marimba(mtof(81), 1.4) * 0.6, 1.58, 0.25, 0.1)
 climb = [74, 76, 78, 81, 83]
 for i, s_ in enumerate(R.S_START):
     add(SFX, marimba(mtof(climb[i]), 1.2), s_, 0.3, -0.15); add(SFX, marimba(mtof(climb[i] + 7), 1.2), s_ + 0.06, 0.22, 0.15)
-q = "how to speed up my website"; t0 = R.S_START[1] + 0.5
+q = "how to speed up my website"; t0 = R.CS[1] + 0.25
 for i in range(0, len(q), 2): add(SFX, key_tap(), t0 + 1.1 * i / len(q), 0.26, 0.15)
 for m in (62, 69, 74): add(SFX, ep(mtof(m), 2.5), R.START, 0.12)
 tap = R.FOLLOW + 0.6
